@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Consulta de terceros</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 900px; margin: 30px auto; }
+    .filtro { display: flex; gap: 8px; margin: 15px 0; }
+    .filtro input { flex: 1; padding: 8px; }
+    button { background: #cc0033; color: white; border: none; padding: 8px 14px; cursor: pointer; }
+    #btnLimpiar { background: #333; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+    th { background: #f2f2f2; }
+    .activo { color: #155724; font-weight: bold; }
+    .inactivo { color: #721c24; font-weight: bold; }
+    .mensaje { padding: 10px; border-radius: 4px; margin: 10px 0; }
+    .ok { background: #d4edda; color: #155724; }
+    .error { background: #f8d7da; color: #721c24; }
+  </style>
+</head>
+<body>
+  <h1>Consulta de terceros</h1>
+  <a href="crear.html">Crear tercero</a>
+
+  <div id="mensaje"></div>
+
+  <div class="filtro">
+    <input id="filtro" placeholder="Identificación (persona natural) o NIT (persona jurídica)">
+    <button onclick="buscar()">Buscar</button>
+    <button id="btnLimpiar" onclick="limpiar()">Limpiar</button>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Identificación / NIT</th>
+        <th>Nombre y apellido / Razón social</th>
+        <th>Teléfono</th>
+        <th>Estado</th>
+        <th>Acción</th>
+      </tr>
+    </thead>
+    <tbody id="grilla"></tbody>
+  </table>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function mostrarMensaje(texto, tipo) {
+  $('mensaje').className = 'mensaje ' + tipo;
+  $('mensaje').textContent = texto;
+}
+
+// Buscar terceros (si el filtro está vacío, trae todos)
+async function buscar() {
+  const filtro = $('filtro').value.trim();
+  const url = '/api/terceros' + (filtro ? '?identificacion=' + encodeURIComponent(filtro) : '');
+  const terceros = await (await fetch(url)).json();
+
+  if (terceros.length === 0) {
+    $('grilla').innerHTML = '<tr><td colspan="5">No se encontraron terceros</td></tr>';
+    return;
+  }
+
+  $('grilla').innerHTML = terceros.map(t => `
+    <tr>
+      <td>${t.tipo_identificacion} ${t.identificacion}</td>
+      <td>${t.tipo_persona === 'NATURAL' ? t.nombres + ' ' + t.apellidos : t.razon_social}</td>
+      <td>${t.telefono}</td>
+      <td class="${t.estado === 'ACTIVO' ? 'activo' : 'inactivo'}">${t.estado}</td>
+      <td><button onclick="editar(${t.id}, '${t.estado}')">Editar</button></td>
+    </tr>`).join('');
+}
+
+// Editar: solo cambia el estado Activo <-> Inactivo
+async function editar(id, estadoActual) {
+  const nuevo = estadoActual === 'ACTIVO' ? 'INACTIVO' : 'ACTIVO';
+  if (!confirm('¿Cambiar el estado de ' + estadoActual + ' a ' + nuevo + '?')) return;
+  const r = await fetch(`/api/terceros/${id}/estado`, { method: 'PATCH' });
+  if (!r.ok) return mostrarMensaje('No se pudo cambiar el estado', 'error');
+  mostrarMensaje('Estado cambiado a ' + nuevo, 'ok');
+  buscar();
+}
+
+function limpiar() {
+  $('filtro').value = '';
+  $('mensaje').textContent = '';
+  $('mensaje').className = '';
+  buscar();
+}
+
+// Buscar con la tecla Enter
+$('filtro').addEventListener('keydown', e => { if (e.key === 'Enter') buscar(); });
+
+// Al abrir la página, mostrar todos
+buscar();
+</script>
+</body>
+</html>

@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Crear tercero</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 600px; margin: 30px auto; }
+    input, select, button { display: block; width: 100%; padding: 8px; margin: 6px 0; box-sizing: border-box; }
+    button { background: #cc0033; color: white; border: none; cursor: pointer; }
+    button:disabled { background: #999; cursor: not-allowed; }
+    #btnNuevo { background: #333; }
+    section { margin-top: 30px; padding-top: 10px; border-top: 1px solid #ccc; }
+    .mensaje { padding: 10px; border-radius: 4px; margin: 10px 0; }
+    .ok { background: #d4edda; color: #155724; }
+    .error { background: #f8d7da; color: #721c24; }
+  </style>
+</head>
+<body>
+  <h1>Crear tercero</h1>
+  <a href="consulta.html">Ir a consulta de terceros</a>
+
+  <div id="mensaje"></div>
+
+  <form id="formTercero">
+    <label>Tipo de tercero</label>
+    <select id="tipo_persona">
+      <option value="NATURAL">Persona natural</option>
+      <option value="JURIDICA">Persona jurídica</option>
+    </select>
+
+    <div id="natural">
+      <input id="nombres" placeholder="Nombres">
+      <input id="apellidos" placeholder="Apellidos">
+      <select id="tipo_identificacion">
+        <option>CC</option><option>CE</option><option>TI</option>
+      </select>
+      <input id="identificacion" placeholder="Identificación">
+    </div>
+
+    <div id="juridica" hidden>
+      <input id="razon_social" placeholder="Razón social">
+      <input id="nit" placeholder="NIT">
+    </div>
+
+    <input id="telefono" placeholder="Teléfono" required>
+    <input id="correo" type="email" placeholder="Correo" required>
+    <input id="direccion" placeholder="Dirección" required>
+    <label>Estado</label>
+    <select id="estado">
+      <option value="ACTIVO">Activo</option>
+      <option value="INACTIVO">Inactivo</option>
+    </select>
+    <button id="btnGuardar">Guardar tercero</button>
+  </form>
+
+  <section id="sedes" hidden>
+    <h2 id="tituloSedes">Sedes del tercero</h2>
+    <form id="formSede">
+      <input id="nombre_sede" placeholder="Nombre de la sede" required>
+      <input id="dir_sede" placeholder="Dirección" required>
+      <input id="tel_sede" placeholder="Teléfono" required>
+      <select id="estado_sede">
+        <option value="ACTIVO">Activo</option>
+        <option value="INACTIVO">Inactivo</option>
+      </select>
+      <button>Agregar sede</button>
+    </form>
+    <ul id="listaSedes"></ul>
+    <button type="button" id="btnNuevo">Crear otro tercero</button>
+  </section>
+
+<script>
+const $ = id => document.getElementById(id);
+let terceroId = null;
+
+// Mostrar un mensaje en pantalla (verde = ok, rojo = error)
+function mostrarMensaje(texto, tipo) {
+  $('mensaje').className = 'mensaje ' + tipo;
+  $('mensaje').textContent = texto;
+  window.scrollTo(0, 0);
+}
+
+// Mostrar los campos según el tipo de persona
+$('tipo_persona').onchange = () => {
+  const natural = $('tipo_persona').value === 'NATURAL';
+  $('natural').hidden = !natural;
+  $('juridica').hidden = natural;
+};
+
+// Guardar el tercero
+$('formTercero').onsubmit = async (e) => {
+  e.preventDefault();
+  const natural = $('tipo_persona').value === 'NATURAL';
+  const datos = {
+    tipo_persona: $('tipo_persona').value,
+    nombres: natural ? $('nombres').value : null,
+    apellidos: natural ? $('apellidos').value : null,
+    razon_social: natural ? null : $('razon_social').value,
+    tipo_identificacion: natural ? $('tipo_identificacion').value : 'NIT',
+    identificacion: natural ? $('identificacion').value : $('nit').value,
+    telefono: $('telefono').value,
+    correo: $('correo').value,
+    direccion: $('direccion').value,
+    estado: $('estado').value
+  };
+
+  // Validaciones
+  if (natural && (!datos.nombres || !datos.apellidos)) return mostrarMensaje('Faltan nombres y apellidos', 'error');
+  if (!natural && !datos.razon_social) return mostrarMensaje('Falta la razón social', 'error');
+  if (!/^[0-9]+$/.test(datos.identificacion)) return mostrarMensaje('La identificación o NIT debe tener solo números', 'error');
+
+  const r = await fetch('/api/terceros', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(datos)
+  });
+  const res = await r.json();
+
+  if (!r.ok) {
+    if (res.error.includes('Duplicate')) return mostrarMensaje('Ya existe un tercero con esa identificación o NIT', 'error');
+    return mostrarMensaje('Error: ' + res.error, 'error');
+  }
+
+  terceroId = res.id;
+  const nombre = natural ? datos.nombres + ' ' + datos.apellidos : datos.razon_social;
+  mostrarMensaje('Tercero "' + nombre + '" guardado correctamente. Ahora puedes agregar sus sedes.', 'ok');
+  $('btnGuardar').disabled = true;
+  $('tituloSedes').textContent = 'Sedes de ' + nombre;
+  $('listaSedes').innerHTML = '';
+  $('sedes').hidden = false;
+};
+
+// Guardar una sede
+$('formSede').onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await fetch(`/api/terceros/${terceroId}/sedes`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      nombre_sede: $('nombre_sede').value,
+      direccion: $('dir_sede').value,
+      telefono: $('tel_sede').value,
+      estado: $('estado_sede').value
+    })
+  });
+  if (!r.ok) return mostrarMensaje('No se pudo guardar la sede', 'error');
+  mostrarMensaje('Sede guardada correctamente', 'ok');
+  $('formSede').reset();
+  cargarSedes();
+};
+
+// Mostrar las sedes del tercero
+async function cargarSedes() {
+  const sedes = await (await fetch(`/api/terceros/${terceroId}/sedes`)).json();
+  $('listaSedes').innerHTML = sedes
+    .map(s => `<li>${s.nombre_sede} - ${s.direccion} - ${s.telefono} - ${s.estado}</li>`)
+    .join('');
+}
+
+// Empezar un tercero nuevo (limpia todo)
+$('btnNuevo').onclick = () => location.reload();
+</script>
+</body>
+</html>
